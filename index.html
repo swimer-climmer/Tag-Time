@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NPC TAG 4.25 - Crowd AI</title>
+<title>NPC TAG 4.00 - Tag Time</title>
 <style>
 * { box-sizing: border-box; }
 body {
@@ -58,7 +58,7 @@ canvas {
 </head>
 <body>
 
-<h1>🏃 NPC TAG 4.2</h1>
+<h1>🏃 NPC TAG 4.0</h1>
 
 <div id="menu">
   <div class="panel">
@@ -77,9 +77,9 @@ canvas {
 
     <h3>Map</h3>
     <select id="mapChoice">
-      <option value="grass">🌳 Green Park</option>
-      <option value="desert">🏜️ Desert Arena</option>
-      <option value="snow">❄️ Snow World</option>
+      <option value="grass">🌳 Great Greens</option>
+      <option value="desert">🏜️ Desert Dunes</option>
+      <option value="snow">❄️ Snow Sky</option>
       <option value="lava">🌋 Lava Land</option>
     </select>
 
@@ -110,6 +110,7 @@ canvas {
     <p>NPCs keep 120-pixel personal space when possible.</p>
     <p>2-second immunity for everyone after tagging.</p>
     <p>Freeze Tag starts with 1 IT for every 5 players.</p>
+    <p>Taggers never use personal-space avoidance.</p>
     <p>Pac-Man wall wrapping in every direction.</p>
   </div>
 </div>
@@ -119,7 +120,7 @@ canvas {
     <span id="modeLabel">CLASSIC TAG</span>
     <span id="status">SAFE</span>
     <span id="score">Tags: 0</span>
-    <span id="time">Time: 100</span>
+    <span id="time">Time: 90</span>
     <span id="alive">Alive: 10</span>
   </div>
 
@@ -141,11 +142,11 @@ const ctx = canvas.getContext("2d");
 
 const W = 850;
 const H = 500;
-const NO_TAG_SECONDS = 2;
+const NO_TAG_SECONDS = 1.5;
 
 // NPC CROWD SETTINGS
 const PERSONAL_SPACE = 120;
-const SEPARATION_STRENGTH = 1.9;
+const SEPARATION_STRENGTH = 3;
 const PLAYER_AVOIDANCE = 0.7;
 
 let keys = {};
@@ -311,22 +312,25 @@ function startGame() {
   npcs=[];
   for(let i=0;i<count;i++) npcs.push(createNPC(i));
 
-  immunity=new Array(totalPlayers).fill(0);
+  immunity=new Array(count+1).fill(0);
 
   npcs.forEach((npc,i)=>npc.team=i%2===0?1:0);
 
   createObstacles();
 
-  it=mode==="team"?-1:Math.floor(random(0,totalPlayers));
+  it=mode==="team"?-1:Math.floor(random(0,count+1));
   freezeIts=[];
 
   if(mode==="freeze") {
-    const numberOfIts=Math.max(1,Math.floor(totalPlayers/5));
-    const choices=[...Array(totalPlayers).keys()];
-    for(let i=0;i<numberOfIts;i++) {
-      const pick=Math.floor(Math.random()*choices.length);
-      freezeIts.push(choices.splice(pick,1)[0]);
+    const allIds=Array.from({length:count+1},(_,i)=>i);
+    const itCount=Math.ceil(totalPlayers/5);
+
+    for(let i=allIds.length-1;i>0;i--) {
+      const j=Math.floor(Math.random()*(i+1));
+      [allIds[i],allIds[j]]=[allIds[j],allIds[i]];
     }
+
+    freezeIts=allIds.slice(0,itCount);
     it=freezeIts[0];
   }
 
@@ -341,12 +345,12 @@ function startGame() {
   powerSpawn=5;
 
   if(mode==="infection" || mode==="zombie") {
-    const first=Math.floor(random(0,totalPlayers));
+    const first=Math.floor(random(0,count+1));
     getCharacter(first).infected=true;
 
     if(mode==="zombie" && count>0) {
-      let second=Math.floor(random(0,totalPlayers));
-      if(second===first) second=(second+1)%totalPlayers;
+      let second=Math.floor(random(0,count+1));
+      if(second===first) second=(second+1)%(count+1);
       getCharacter(second).infected=true;
     }
   }
@@ -356,10 +360,9 @@ function startGame() {
   keys={};
 
   document.getElementById("modeLabel").textContent=modeNames[mode];
+  document.getElementById("alive").textContent="Alive: "+totalPlayers;
   document.getElementById("message").textContent=
-    mode==="freeze"
-    ? freezeIts.length+" players are IT! Freeze everyone!"
-    : "NPCs will automatically spread out when crowded!";
+    "NPCs will automatically spread out when crowded!";
 
   updateInfo();
 
@@ -376,6 +379,7 @@ function startGame() {
       time=0;
       finishByTime();
     }
+
     updateInfo();
   },1000);
 
@@ -393,7 +397,7 @@ function updateInfo() {
 
   if(mode==="team") status="🔵 Blue "+teamScores.blue+" | 🔴 Red "+teamScores.red;
   else if(mode==="infection" || mode==="zombie") status="🦠 Infected: "+infected;
-  else if(mode==="freeze") status="🧊 Frozen: "+frozen+" | IT: "+freezeIts.length;
+  else if(mode==="freeze") status="🧊 Frozen: "+frozen;
   else status="IT: "+getCharacter(it).name;
 
   document.getElementById("status").textContent=status;
@@ -410,10 +414,38 @@ function findNearest(id,predicate) {
   getAll().forEach((target,i)=>{
     if(i===id || !canBeTagged(i)) return;
     if(predicate && !predicate(target,i)) return;
+
     const d=distance(chaser,target);
+
     if(d<best) {
       best=d;
       nearest=target;
+    }
+  });
+
+  return nearest;
+}
+
+function isFreezeIt(id) {
+  return freezeIts.includes(id);
+}
+
+function findNearestFreezeIt(id) {
+  const chaser=getCharacter(id);
+  let nearest=null;
+  let best=Infinity;
+
+  freezeIts.forEach(itId=>{
+    if(itId===id) return;
+
+    const candidate=getCharacter(itId);
+    if(!candidate || candidate.eliminated) return;
+
+    const d=distance(chaser,candidate);
+
+    if(d<best) {
+      best=d;
+      nearest=candidate;
     }
   });
 
@@ -427,7 +459,9 @@ function findNearestFrozen(id) {
 
   getAll().forEach((target,i)=>{
     if(i===id || !target.frozen || target.eliminated) return;
+
     const d=distance(chaser,target);
+
     if(d<best) {
       best=d;
       nearest=target;
@@ -437,7 +471,7 @@ function findNearestFrozen(id) {
   return nearest;
 }
 
-// NPC separation system
+// NPC SEPARATION SYSTEM
 function getSeparationForce(npc,id) {
   let forceX=0;
   let forceY=0;
@@ -506,7 +540,7 @@ function movePlayer(dt) {
   wrapPosition(player);
 }
 
-// CPU movement with separation
+// NPC MOVEMENT
 function moveNPC(npc,id,dt) {
   if(npc.eliminated || npc.frozen) return;
 
@@ -527,11 +561,13 @@ function moveNPC(npc,id,dt) {
   }
 
   if(mode==="freeze") {
-    if(freezeIts.includes(id)) target=findNearest(id,c=>!c.frozen);
-    else {
+    if(isFreezeIt(id)) {
+      target=findNearest(id,(c,targetId)=>!c.frozen && !isFreezeIt(targetId));
+    } else {
       target=findNearestFrozen(id);
+
       if(!target) {
-        target=getCharacter(freezeIts[0]);
+        target=findNearestFreezeIt(id);
         fleeing=true;
       }
     }
@@ -549,11 +585,13 @@ function moveNPC(npc,id,dt) {
     target=findNearest(id,c=>c.team!==npc.team);
   }
 
-  if(id===it && (
+  if((id===it && (
     mode==="classic" ||
     mode==="last" ||
     mode==="hot"
-  )) speed*=1.15;
+  )) || (mode==="freeze" && isFreezeIt(id))) {
+    speed*=1.15;
+  }
 
   let moveX=0;
   let moveY=0;
@@ -567,7 +605,16 @@ function moveNPC(npc,id,dt) {
     moveY+=direction.y/d*sign;
   }
 
-  const separation=getSeparationForce(npc,id);
+  // TAGGERS NEVER USE PERSONAL-SPACE AVOIDANCE.
+  const isTagger =
+    ((mode==="classic" || mode==="last" || mode==="hot") && id===it) ||
+    (mode==="freeze" && isFreezeIt(id)) ||
+    ((mode==="infection" || mode==="zombie") && npc.infected) ||
+    mode==="team";
+
+  const separation=isTagger
+    ? {x:0,y:0,neighbors:0}
+    : getSeparationForce(npc,id);
 
   moveX+=separation.x;
   moveY+=separation.y;
@@ -657,33 +704,29 @@ function updateLastStanding() {
 }
 
 function updateFreeze() {
-  for(const taggerID of freezeIts) {
-    const tagger=getCharacter(taggerID);
-    if(!tagger || tagger.frozen || tagger.eliminated) continue;
-
-    const target=findTouchingTarget(taggerID,(c)=>!c.frozen);
+  freezeIts.forEach(itId=>{
+    const target=findTouchingTarget(itId,(_,targetId)=>!isFreezeIt(targetId));
 
     if(target!==-1) {
       getCharacter(target).frozen=true;
-      protectBoth(taggerID,target);
+      protectBoth(itId,target);
       tags++;
 
       document.getElementById("message").textContent=
         "🧊 "+getCharacter(target).name+" IS FROZEN!";
     }
-  }
+  });
 
   const all=getAll();
 
   for(let i=0;i<all.length;i++) {
     const victim=all[i];
-
     if(!victim.frozen || victim.eliminated) continue;
 
     for(let j=0;j<all.length;j++) {
       const rescuer=all[j];
 
-      if(j===i || freezeIts.includes(j) || rescuer.eliminated || rescuer.frozen) continue;
+      if(j===i || isFreezeIt(j) || rescuer.eliminated || rescuer.frozen) continue;
 
       if(distance(rescuer,victim)<29) {
         victim.frozen=false;
@@ -927,10 +970,9 @@ function drawOneCharacter(c,id,x,y) {
   ctx.fillStyle=color;
   ctx.fill();
 
-  ctx.strokeStyle=
-    (mode==="freeze"?freezeIts.includes(id):id===it)&&mode!=="team"
-    ?"#ff3333":"#263445";
-  ctx.lineWidth=3;
+  const isCurrentIt=(mode==="freeze"?isFreezeIt(id):id===it&&mode!=="team");
+  ctx.strokeStyle=isCurrentIt?"#ff3333":"#263445";
+  ctx.lineWidth=isCurrentIt?4:2;
   ctx.stroke();
 
   ctx.fillStyle="white";
@@ -938,8 +980,7 @@ function drawOneCharacter(c,id,x,y) {
   ctx.font="bold 11px Arial";
 
   if(c.frozen) ctx.fillText("FROZEN",x,y-28);
-  else if(mode==="freeze"&&freezeIts.includes(id)) ctx.fillText("IT!",x,y-28);
-  else if(id===it&&mode!=="team") ctx.fillText("IT!",x,y-28);
+  else if(isCurrentIt) ctx.fillText("IT!",x,y-28);
   else if(c.infected) ctx.fillText("ZOMBIE",x,y-28);
   else ctx.fillText(c.name,x,y-25);
 
