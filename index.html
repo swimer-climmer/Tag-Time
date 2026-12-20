@@ -1,0 +1,314 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NPC Tag Arena</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+h1 { color: #48e6a2; margin: 15px; }
+#info {
+  display: flex;
+  justify-content: center;
+  gap: 25px;
+  flex-wrap: wrap;
+  font-size: 18px;
+  margin: 12px;
+}
+canvas {
+  background: #65a65c;
+  border: 5px solid #263d50;
+  border-radius: 12px;
+  max-width: 96vw;
+  touch-action: none;
+}
+button {
+  padding: 12px 25px;
+  margin: 10px;
+  border: 0;
+  border-radius: 9px;
+  background: #48e6a2;
+  font-weight: bold;
+  font-size: 16px;
+  cursor: pointer;
+}
+#message { color: #ffdc65; font-size: 19px; }
+.controls { margin: 10px; color: #b8c7d9; }
+</style>
+</head>
+<body>
+
+<h1>🏃 NPC TAG ARENA</h1>
+
+<div id="info">
+  <span id="status">You are SAFE</span>
+  <span id="score">Tags: 0</span>
+  <span id="time">Time: 60</span>
+</div>
+
+<p id="message">Run away from the NPC who is IT!</p>
+
+<canvas id="game" width="850" height="500"></canvas>
+
+<div>
+  <button onclick="startGame()">START / RESTART</button>
+</div>
+
+<div class="controls">
+  Move with WASD or ARROW KEYS. Don't let the IT player touch you!
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const keys = {};
+let player, npcs, it, tags, time, playing, lastTime;
+let timerInterval;
+
+const obstacles = [
+  {x:180,y:110,w:100,h:55},
+  {x:550,y:90,w:110,h:65},
+  {x:340,y:300,w:130,h:55},
+  {x:100,y:370,w:90,h:45},
+  {x:680,y:350,w:80,h:55}
+];
+
+document.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase()))
+    e.preventDefault();
+});
+document.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+function random(min,max) {
+  return Math.random()*(max-min)+min;
+}
+
+function makeNPC(name,color) {
+  return {
+    x:random(40,810),
+    y:random(40,460),
+    vx:0, vy:0,
+    name,color,
+    speed:random(1.7,2.3),
+    angle:random(0,Math.PI*2)
+  };
+}
+
+function startGame() {
+  clearInterval(timerInterval);
+
+  player = {
+    x:420,y:250,r:14,
+    color:"#2695ff"
+  };
+
+  npcs = [
+    makeNPC("Bob","#ff4545"),
+    makeNPC("Steve","#ffad32"),
+    makeNPC("Alex","#c77dff"),
+    makeNPC("Max","#f5e642"),
+    makeNPC("Sam","#ff7bba"),
+    makeNPC("Jake","#ffffff")
+  ];
+
+  it = 0;
+  tags = 0;
+  time = 60;
+  playing = true;
+  lastTime = performance.now();
+
+  document.getElementById("message").textContent =
+    "Run away! Don't get tagged!";
+
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    if (!playing) return;
+    time--;
+    if(time <= 0) {
+      time = 0;
+      endGame();
+    }
+    updateInfo();
+  },1000);
+
+  updateInfo();
+  requestAnimationFrame(loop);
+}
+
+function updateInfo() {
+  document.getElementById("status").textContent =
+    it === -1 ? "YOU ARE IT! 🔴" : "YOU ARE SAFE 🔵";
+  document.getElementById("score").textContent = "Tags: " + tags;
+  document.getElementById("time").textContent = "Time: " + time;
+}
+
+function distance(a,b) {
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+function movePlayer() {
+  let dx = 0, dy = 0;
+
+  if(keys["w"] || keys["arrowup"]) dy--;
+  if(keys["s"] || keys["arrowdown"]) dy++;
+  if(keys["a"] || keys["arrowleft"]) dx--;
+  if(keys["d"] || keys["arrowright"]) dx++;
+
+  if(dx || dy) {
+    const length = Math.hypot(dx,dy);
+    player.x += dx/length*3.8;
+    player.y += dy/length*3.8;
+  }
+
+  player.x = Math.max(15,Math.min(835,player.x));
+  player.y = Math.max(15,Math.min(485,player.y));
+}
+
+function moveNPC(npc,index) {
+  let target;
+  let speed = npc.speed;
+
+  if(it === -1) {
+    // NPCs run away from you!
+    target = player;
+  } else if(index === it) {
+    // The IT NPC chases you!
+    target = player;
+    speed = 2.6;
+  } else {
+    // Other NPCs run away from the IT NPC!
+    target = npcs[it];
+  }
+
+  let dx = npc.x-target.x;
+  let dy = npc.y-target.y;
+  let d = Math.hypot(dx,dy) || 1;
+
+  let direction = it === -1 ? -1 : (index === it ? -1 : 1);
+
+  npc.vx += (dx/d)*speed*0.12*direction;
+  npc.vy += (dy/d)*speed*0.12*direction;
+
+  // Random wandering
+  npc.vx += Math.sin(performance.now()/500+index)*0.035;
+  npc.vy += Math.cos(performance.now()/600+index)*0.035;
+
+  const maxSpeed = speed;
+  const velocity = Math.hypot(npc.vx,npc.vy);
+  if(velocity > maxSpeed) {
+    npc.vx = npc.vx/velocity*maxSpeed;
+    npc.vy = npc.vy/velocity*maxSpeed;
+  }
+
+  npc.x += npc.vx;
+  npc.y += npc.vy;
+
+  if(npc.x < 15 || npc.x > 835) npc.vx *= -1;
+  if(npc.y < 15 || npc.y > 485) npc.vy *= -1;
+
+  npc.x = Math.max(15,Math.min(835,npc.x));
+  npc.y = Math.max(15,Math.min(485,npc.y));
+}
+
+function checkTags() {
+  if(it >= 0) {
+    if(distance(player,npcs[it]) < 27) {
+      it = -1;
+      tags++;
+      document.getElementById("message").textContent =
+        "YOU GOT TAGGED! Now YOU are IT! 🔴";
+      updateInfo();
+    }
+  } else {
+    for(let i=0;i<npcs.length;i++) {
+      if(distance(player,npcs[i]) < 27) {
+        it = i;
+        document.getElementById("message").textContent =
+          "You tagged " + npcs[i].name + "! They are IT!";
+        updateInfo();
+        break;
+      }
+    }
+  }
+}
+
+function drawArena() {
+  ctx.fillStyle = "#65a65c";
+  ctx.fillRect(0,0,850,500);
+
+  ctx.strokeStyle = "rgba(255,255,255,.12)";
+  for(let x=0;x<850;x+=40) {
+    for(let y=0;y<500;y+=40) {
+      ctx.strokeRect(x,y,40,40);
+    }
+  }
+
+  obstacles.forEach(o => {
+    ctx.fillStyle = "#80532e";
+    ctx.fillRect(o.x,o.y,o.w,o.h);
+    ctx.fillStyle = "#3b773c";
+    ctx.fillRect(o.x,o.y,o.w,o.h/2);
+  });
+}
+
+function drawCharacter(x,y,color,name,isIt) {
+  ctx.beginPath();
+  ctx.arc(x,y,15,0,Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  ctx.strokeStyle = isIt ? "#ffffff" : "#263445";
+  ctx.lineWidth = isIt ? 4 : 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 12px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(isIt ? "IT!" : name,x,y-23);
+}
+
+function draw() {
+  drawArena();
+
+  npcs.forEach((npc,i) => {
+    drawCharacter(npc.x,npc.y,npc.color,npc.name,it===i);
+  });
+
+  drawCharacter(player.x,player.y,player.color,"YOU",it===-1);
+}
+
+function endGame() {
+  playing = false;
+  clearInterval(timerInterval);
+  document.getElementById("message").textContent =
+    "GAME OVER! You tagged " + tags + " times! Press restart to play again.";
+}
+
+function loop(now) {
+  if(!playing) return;
+
+  const dt = Math.min((now-lastTime)/16.67,2);
+  lastTime = now;
+
+  movePlayer();
+  npcs.forEach((npc,i) => moveNPC(npc,i));
+  checkTags();
+  draw();
+
+  if(playing) requestAnimationFrame(loop);
+}
+
+drawArena();
+</script>
+</body>
+</html>
