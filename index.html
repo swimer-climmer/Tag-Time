@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NPC TAG - Ultimate Edition</title>
+<title>NPC TAG - Update 2.0</title>
 <style>
 * { box-sizing: border-box; }
 
@@ -19,12 +19,7 @@ body {
 h1 {
   color: #48e6a2;
   font-size: 38px;
-  margin: 15px;
   text-shadow: 0 0 15px #48e6a2;
-}
-
-#menu {
-  padding: 25px;
 }
 
 .panel {
@@ -50,16 +45,9 @@ button, select {
 
 button:hover {
   background: #8affc7;
-  transform: scale(1.04);
 }
 
-select {
-  background: white;
-}
-
-#gameArea {
-  display: none;
-}
+#gameArea { display: none; }
 
 #info {
   display: flex;
@@ -72,7 +60,7 @@ select {
 }
 
 canvas {
-  width: min(96vw, 850px);
+  width: min(96vw,850px);
   height: auto;
   border: 5px solid #263d50;
   border-radius: 12px;
@@ -85,35 +73,25 @@ canvas {
   min-height: 25px;
 }
 
+#powerInfo { color: #48e6a2; }
+
 #controls {
   color: #bdcde0;
   font-size: 14px;
-  margin: 12px;
 }
 
-#powerInfo {
-  color: #48e6a2;
-  font-weight: bold;
-}
-
-.hidden {
-  display: none;
-}
 </style>
 </head>
-
 <body>
 
-<h1>🏃 NPC TAG</h1>
+<h1>🏃 NPC TAG 2.0</h1>
 
-<!-- MAIN MENU -->
 <div id="menu">
-
   <div class="panel">
     <h2>ULTIMATE TAG ARENA</h2>
-    <p>Run, dodge, chase, and TAG!</p>
+    <p>Everyone is fair game!</p>
 
-    <h3>Choose Your Map</h3>
+    <h3>Choose Map</h3>
     <select id="mapChoice">
       <option value="grass">🌳 Green Park</option>
       <option value="desert">🏜️ Desert Arena</option>
@@ -121,7 +99,7 @@ canvas {
       <option value="lava">🌋 Lava Land</option>
     </select>
 
-    <h3>Choose Difficulty</h3>
+    <h3>Difficulty</h3>
     <select id="difficulty">
       <option value="easy">Easy</option>
       <option value="normal" selected>Normal</option>
@@ -136,7 +114,6 @@ canvas {
       <option value="25">25 NPCs</option>
     </select>
 
-    <br>
     <button onclick="startGame()">▶ PLAY GAME</button>
   </div>
 
@@ -144,14 +121,12 @@ canvas {
     <h3>How to Play</h3>
     <p>WASD / Arrow Keys = Move</p>
     <p>SHIFT = Sprint</p>
-    <p>Touch the IT player to tag them!</p>
-    <p>Collect power-ups to get advantages.</p>
-    <p>You get 1 second of immunity after each tag.</p>
+    <p>The IT player chases the nearest person!</p>
+    <p>Everyone can become IT.</p>
+    <p>1 second immunity after getting tagged.</p>
   </div>
-
 </div>
 
-<!-- GAME -->
 <div id="gameArea">
 
   <div id="info">
@@ -166,9 +141,9 @@ canvas {
 
   <canvas id="game" width="850" height="500"></canvas>
 
-  <div id="controls">
+  <p id="controls">
     WASD / ARROWS: MOVE | SHIFT: SPRINT
-  </div>
+  </p>
 
   <button onclick="pauseGame()">⏸ PAUSE</button>
   <button onclick="returnMenu()">🏠 MAIN MENU</button>
@@ -189,19 +164,18 @@ let npcs = [];
 let powerups = [];
 let obstacles = [];
 
-let it = -1;
+let it = 0;
 let tags = 0;
 let time = 120;
 
 let playing = false;
 let paused = false;
-let gameOver = false;
 
-let immunity = 0;
+let immunity = [];
 let speedBoost = 0;
 let invisibility = 0;
 
-let powerSpawn = 0;
+let powerSpawn = 5;
 let lastTime = 0;
 let animationID = null;
 let timerInterval = null;
@@ -210,63 +184,75 @@ let difficulty = "normal";
 let selectedMap = "grass";
 
 const colors = [
-  "#ff4545", "#ffad32", "#c77dff",
-  "#f5e642", "#ff7bba", "#ffffff",
-  "#20d9d0", "#a6e35c", "#ff795c",
-  "#9b8cff", "#f48fb1", "#e5c07b",
-  "#80cbc4", "#dce775", "#ff8a65",
-  "#90caf9", "#ce93d8", "#aed581",
-  "#ffcc80", "#80deea", "#ef9a9a",
-  "#b39ddb", "#fff176", "#81c784",
+  "#ff4545","#ffad32","#c77dff",
+  "#f5e642","#ff7bba","#ffffff",
+  "#20d9d0","#a6e35c","#ff795c",
+  "#9b8cff","#f48fb1","#e5c07b",
+  "#80cbc4","#dce775","#ff8a65",
+  "#90caf9","#ce93d8","#aed581",
+  "#ffcc80","#80deea","#ef9a9a",
+  "#b39ddb","#fff176","#81c784",
   "#ffab91"
 ];
 
 const maps = {
   grass: {
-    background: "#65a65c",
-    obstacle: "#80532e",
-    top: "#3b773c",
-    line: "rgba(255,255,255,.12)"
+    background:"#65a65c",
+    obstacle:"#80532e",
+    top:"#3b773c",
+    line:"rgba(255,255,255,.12)"
   },
   desert: {
-    background: "#d8ad69",
-    obstacle: "#91613d",
-    top: "#bd884c",
-    line: "rgba(90,50,20,.15)"
+    background:"#d8ad69",
+    obstacle:"#91613d",
+    top:"#bd884c",
+    line:"rgba(90,50,20,.15)"
   },
   snow: {
-    background: "#d5edfa",
-    obstacle: "#7896a8",
-    top: "#e8f6ff",
-    line: "rgba(40,80,120,.15)"
+    background:"#d5edfa",
+    obstacle:"#7896a8",
+    top:"#e8f6ff",
+    line:"rgba(40,80,120,.15)"
   },
   lava: {
-    background: "#49252a",
-    obstacle: "#29252a",
-    top: "#a63b20",
-    line: "rgba(255,120,50,.15)"
+    background:"#49252a",
+    obstacle:"#29252a",
+    top:"#a63b20",
+    line:"rgba(255,120,50,.15)"
   }
 };
 
 function random(min,max) {
-  return Math.random() * (max-min) + min;
+  return Math.random()*(max-min)+min;
 }
 
 function distance(a,b) {
   return Math.hypot(a.x-b.x,a.y-b.y);
 }
 
+// Every character has a unique ID.
+// ID 0 is the human player.
+// IDs 1 and up are NPCs.
+
+function getCharacter(id) {
+  return id === 0 ? player : npcs[id-1];
+}
+
+function getAllCharacters() {
+  return [player,...npcs];
+}
+
 function createNPC(i) {
   return {
-    x: random(40,810),
-    y: random(40,460),
-    vx: 0,
-    vy: 0,
-    speed: random(1.7,2.2),
-    color: colors[i % colors.length],
-    name: "NPC " + (i+1),
-    angle: random(0,Math.PI*2),
-    think: random(0,60)
+    id:i+1,
+    x:random(40,810),
+    y:random(40,460),
+    vx:0,
+    vy:0,
+    speed:random(1.7,2.2),
+    color:colors[i%colors.length],
+    name:"NPC "+(i+1),
+    think:random(20,60)
   };
 }
 
@@ -285,47 +271,54 @@ function startGame() {
   selectedMap = document.getElementById("mapChoice").value;
   difficulty = document.getElementById("difficulty").value;
 
-  const count = Number(document.getElementById("npcCount").value);
+  const count = Number(
+    document.getElementById("npcCount").value
+  );
 
   document.getElementById("menu").style.display = "none";
   document.getElementById("gameArea").style.display = "block";
 
   player = {
-    x: 420,
-    y: 250,
-    r: 15,
-    color: "#2695ff",
-    vx: 0,
-    vy: 0
+    id:0,
+    x:420,
+    y:250,
+    vx:0,
+    vy:0,
+    color:"#2695ff",
+    name:"YOU",
+    speed:3.8
   };
 
   npcs = [];
+
   for(let i=0;i<count;i++) {
     npcs.push(createNPC(i));
   }
 
+  immunity = new Array(count+1).fill(0);
+
   createObstacles();
 
-  it = Math.floor(Math.random()*npcs.length);
+  // Random NPC starts as IT.
+  it = Math.floor(random(1,count+1));
 
   tags = 0;
   time = 120;
-  immunity = 0;
   speedBoost = 0;
   invisibility = 0;
   powerups = [];
-  powerSpawn = 4;
+  powerSpawn = 5;
 
   playing = true;
   paused = false;
-  gameOver = false;
 
   document.getElementById("message").textContent =
-    "Avoid the IT NPC!";
+    "The IT player is hunting the nearest person!";
 
   updateInfo();
 
   clearInterval(timerInterval);
+
   timerInterval = setInterval(() => {
     if(!playing || paused) return;
 
@@ -341,155 +334,192 @@ function startGame() {
 
   lastTime = performance.now();
   cancelAnimationFrame(animationID);
+
   animationID = requestAnimationFrame(loop);
 }
 
 function updateInfo() {
+  const current = getCharacter(it);
+
   document.getElementById("status").textContent =
-    it === -1 ? "🔴 YOU ARE IT!" : "🔵 YOU ARE SAFE";
+    it === 0 ? "🔴 YOU ARE IT!" : "🔴 "+current.name+" IS IT!";
 
   document.getElementById("score").textContent =
-    "Tags: " + tags;
+    "Tags: "+tags;
 
   document.getElementById("time").textContent =
-    "Time: " + time;
+    "Time: "+time;
 
   document.getElementById("npcDisplay").textContent =
-    "NPCs: " + npcs.length;
+    "NPCs: "+npcs.length;
 }
 
-function movePlayer(dt) {
-  let dx = 0;
-  let dy = 0;
+// Find the closest character who can be tagged.
+function findNearestTarget(chaserID) {
+  const chaser = getCharacter(chaserID);
+  let nearest = null;
+  let nearestDistance = Infinity;
 
-  if(keys["w"] || keys["arrowup"]) dy--;
-  if(keys["s"] || keys["arrowdown"]) dy++;
-  if(keys["a"] || keys["arrowleft"]) dx--;
-  if(keys["d"] || keys["arrowright"]) dx++;
+  const all = getAllCharacters();
 
-  const length = Math.hypot(dx,dy);
+  for(let i=0;i<all.length;i++) {
+    if(i === chaserID) continue;
 
-  if(length > 0) {
-    dx /= length;
-    dy /= length;
+    // Immune characters cannot be tagged yet.
+    if(immunity[i] > 0) continue;
+
+    // Invisible player cannot be targeted.
+    if(i === 0 && invisibility > 0) continue;
+
+    const d = distance(chaser,all[i]);
+
+    if(d < nearestDistance) {
+      nearestDistance = d;
+      nearest = all[i];
+    }
   }
 
-  let speed = keys["shift"] ? 6.3 : 3.8;
-
-  if(speedBoost > 0) speed *= 1.55;
-
-  player.x += dx*speed*dt;
-  player.y += dy*speed*dt;
-
-  player.x = Math.max(15,Math.min(W-15,player.x));
-  player.y = Math.max(15,Math.min(H-15,player.y));
+  return nearest;
 }
 
-function moveNPC(npc,index,dt) {
+// The IT player always chases the nearest target.
+function moveCharacter(character,id,dt) {
   let target = null;
   let fleeing = false;
 
-  if(it === -1) {
-    target = player;
-    fleeing = true;
-  } else if(index === it) {
-    target = player;
+  if(id === it) {
+    target = findNearestTarget(id);
   } else {
-    target = npcs[it];
+    // Everyone else tries to escape the IT player.
+    target = getCharacter(it);
     fleeing = true;
   }
 
-  let dx = target.x-npc.x;
-  let dy = target.y-npc.y;
-  let d = Math.hypot(dx,dy) || 1;
+  let speed = character.speed || 3.8;
 
-  let direction = fleeing ? -1 : 1;
+  if(id === 0) {
+    speed = keys["shift"] ? 6.3 : 3.8;
 
-  let speed = npc.speed;
+    if(speedBoost > 0) speed *= 1.55;
+  } else {
+    if(difficulty === "easy") speed *= 0.75;
+    if(difficulty === "hard") speed *= 1.3;
+    if(difficulty === "insane") speed *= 1.65;
 
-  if(difficulty === "easy") speed *= 0.75;
-  if(difficulty === "hard") speed *= 1.3;
-  if(difficulty === "insane") speed *= 1.65;
-
-  if(index === it) speed *= 1.15;
-
-  if(invisibility > 0 && it === -1) {
-    target = null;
+    if(id === it) speed *= 1.15;
   }
 
-  if(target) {
-    npc.vx += dx/d*speed*0.12*direction*dt;
-    npc.vy += dy/d*speed*0.12*direction*dt;
+  let dx = 0;
+  let dy = 0;
+
+  if(id === 0) {
+    if(keys["w"] || keys["arrowup"]) dy--;
+    if(keys["s"] || keys["arrowdown"]) dy++;
+    if(keys["a"] || keys["arrowleft"]) dx--;
+    if(keys["d"] || keys["arrowright"]) dx++;
+
+    const length = Math.hypot(dx,dy);
+
+    if(length > 0) {
+      dx /= length;
+      dy /= length;
+    }
+
+    character.x += dx*speed*dt;
+    character.y += dy*speed*dt;
+
+  } else {
+    if(target) {
+      dx = target.x-character.x;
+      dy = target.y-character.y;
+
+      const d = Math.hypot(dx,dy) || 1;
+
+      const direction = fleeing ? -1 : 1;
+
+      character.vx += dx/d*speed*0.12*direction*dt;
+      character.vy += dy/d*speed*0.12*direction*dt;
+    }
+
+    character.think -= dt;
+
+    if(character.think <= 0) {
+      character.think = random(20,60);
+      character.vx += random(-0.5,0.5);
+      character.vy += random(-0.5,0.5);
+    }
+
+    // NPC speed limit.
+    const velocity = Math.hypot(character.vx,character.vy);
+
+    if(velocity > speed) {
+      character.vx = character.vx/velocity*speed;
+      character.vy = character.vy/velocity*speed;
+    }
+
+    character.x += character.vx*dt;
+    character.y += character.vy*dt;
   }
 
-  npc.think -= dt;
-
-  if(npc.think <= 0) {
-    npc.think = random(20,65);
-    npc.vx += random(-0.5,0.5);
-    npc.vy += random(-0.5,0.5);
-  }
-
-  const maxSpeed = speed;
-  const velocity = Math.hypot(npc.vx,npc.vy);
-
-  if(velocity > maxSpeed) {
-    npc.vx = npc.vx/velocity*maxSpeed;
-    npc.vy = npc.vy/velocity*maxSpeed;
-  }
-
-  npc.x += npc.vx*dt;
-  npc.y += npc.vy*dt;
-
-  if(npc.x < 15 || npc.x > W-15) npc.vx *= -1;
-  if(npc.y < 15 || npc.y > H-15) npc.vy *= -1;
-
-  npc.x = Math.max(15,Math.min(W-15,npc.x));
-  npc.y = Math.max(15,Math.min(H-15,npc.y));
+  character.x = Math.max(15,Math.min(W-15,character.x));
+  character.y = Math.max(15,Math.min(H-15,character.y));
 }
 
+// NEW TAGGING SYSTEM
+// Every character can become IT.
+// The IT player tags the nearest vulnerable character.
+
 function checkTags() {
-  if(immunity > 0) return;
+  const chaser = getCharacter(it);
+  let nearestID = -1;
+  let nearestDistance = Infinity;
 
-  if(it >= 0) {
-    if(distance(player,npcs[it]) < 29) {
-      it = -1;
-      tags++;
+  for(let i=0;i<=npcs.length;i++) {
+    if(i === it) continue;
+    if(immunity[i] > 0) continue;
 
-      immunity = 1;
+    if(i === 0 && invisibility > 0) continue;
 
-      document.getElementById("message").textContent =
-        "YOU GOT TAGGED! YOU ARE IT!";
+    const target = getCharacter(i);
+    const d = distance(chaser,target);
 
-      updateInfo();
+    if(d < 30 && d < nearestDistance) {
+      nearestDistance = d;
+      nearestID = i;
     }
-  } else {
-    for(let i=0;i<npcs.length;i++) {
-      if(distance(player,npcs[i]) < 29) {
-        it = i;
+  }
 
-        immunity = 1;
+  if(nearestID !== -1) {
+    const oldIT = it;
+    const newIT = nearestID;
 
-        document.getElementById("message").textContent =
-          "YOU TAGGED " + npcs[i].name + "!";
+    // The person being tagged becomes IT.
+    it = newIT;
 
-        updateInfo();
-        break;
-      }
-    }
+    // Everyone gets a brief tag protection window.
+    // The newly tagged character gets the full 1 second.
+    immunity[newIT] = 1;
+
+    tags++;
+
+    const oldName = getCharacter(oldIT).name;
+    const newName = getCharacter(newIT).name;
+
+    document.getElementById("message").textContent =
+      "🏃 "+oldName+" tagged "+newName+"! "+newName+" IS IT!";
+
+    updateInfo();
   }
 }
 
 function spawnPowerup() {
   if(powerups.length >= 3) return;
 
-  const type = Math.random() < 0.5 ? "speed" : "invisibility";
-
   powerups.push({
-    x: random(35,W-35),
-    y: random(35,H-35),
-    type: type,
-    life: 12
+    x:random(35,W-35),
+    y:random(35,H-35),
+    type:Math.random()<0.5 ? "speed" : "invisibility",
+    life:12
   });
 }
 
@@ -501,10 +531,7 @@ function updatePowerups(dt) {
     powerSpawn = random(5,9);
   }
 
-  powerups.forEach(p => {
-    p.life -= dt/60;
-  });
-
+  powerups.forEach(p => p.life -= dt/60);
   powerups = powerups.filter(p => p.life > 0);
 
   for(let i=powerups.length-1;i>=0;i--) {
@@ -514,11 +541,11 @@ function updatePowerups(dt) {
       if(p.type === "speed") {
         speedBoost = 6;
         document.getElementById("message").textContent =
-          "⚡ SPEED BOOST! 6 SECONDS!";
+          "⚡ SPEED BOOST!";
       } else {
         invisibility = 6;
         document.getElementById("message").textContent =
-          "👻 INVISIBILITY! 6 SECONDS!";
+          "👻 INVISIBILITY!";
       }
 
       powerups.splice(i,1);
@@ -549,32 +576,42 @@ function drawArena() {
   });
 }
 
-function drawCharacter(x,y,color,name,isIt,isPlayer=false) {
+function drawCharacter(character,id) {
+  const isIT = id === it;
+
   ctx.save();
 
-  if(isPlayer && invisibility > 0) {
+  if(id === 0 && invisibility > 0) {
     ctx.globalAlpha = 0.3;
   }
 
   ctx.beginPath();
-  ctx.arc(x,y,15,0,Math.PI*2);
-  ctx.fillStyle = color;
+  ctx.arc(character.x,character.y,15,0,Math.PI*2);
+
+  ctx.fillStyle = character.color;
   ctx.fill();
 
-  ctx.strokeStyle = isIt ? "#ffffff" : "#263445";
-  ctx.lineWidth = isIt ? 4 : 2;
+  ctx.lineWidth = isIT ? 4 : 2;
+  ctx.strokeStyle = isIT ? "#ff3333" : "#263445";
   ctx.stroke();
 
-  if(isIt) {
-    ctx.fillStyle = "#ff3333";
-    ctx.font = "bold 13px Arial";
-    ctx.textAlign = "center";
-    ctx.fillText("IT!",x,y-25);
-  } else {
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "11px Arial";
-    ctx.textAlign = "center";
-    ctx.fillText(name,x,y-23);
+  ctx.fillStyle = "white";
+  ctx.font = "bold 12px Arial";
+  ctx.textAlign = "center";
+
+  ctx.fillText(
+    isIT ? "IT!" : character.name,
+    character.x,
+    character.y-24
+  );
+
+  // Immunity ring
+  if(immunity[id] > 0) {
+    ctx.beginPath();
+    ctx.arc(character.x,character.y,22,0,Math.PI*2);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 
   ctx.restore();
@@ -585,15 +622,21 @@ function drawPowerups() {
     ctx.beginPath();
     ctx.arc(p.x,p.y,13,0,Math.PI*2);
 
-    ctx.fillStyle = p.type === "speed" ? "#ffdb35" : "#b879ff";
+    ctx.fillStyle =
+      p.type === "speed" ? "#ffdb35" : "#b879ff";
+
     ctx.fill();
 
-    ctx.fillStyle = "#172033";
     ctx.font = "bold 15px Arial";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    ctx.fillText(p.type === "speed" ? "⚡" : "👻",p.x,p.y);
+    ctx.fillStyle = "#172033";
+
+    ctx.fillText(
+      p.type === "speed" ? "S" : "I",
+      p.x,p.y
+    );
   });
 
   ctx.textBaseline = "alphabetic";
@@ -601,64 +644,50 @@ function drawPowerups() {
 
 function draw() {
   drawArena();
-
   drawPowerups();
 
   npcs.forEach((npc,i) => {
-    drawCharacter(
-      npc.x,npc.y,npc.color,npc.name,it===i
-    );
+    drawCharacter(npc,i+1);
   });
 
-  drawCharacter(
-    player.x,player.y,player.color,"YOU",it===-1,true
-  );
+  drawCharacter(player,0);
 
-  if(immunity > 0) {
-    ctx.beginPath();
-    ctx.arc(player.x,player.y,23,0,Math.PI*2);
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
+  const active = [];
 
-  let powerText = [];
-
-  if(immunity > 0)
-    powerText.push("🛡️ Immunity: " + immunity.toFixed(1) + "s");
+  if(immunity[0] > 0)
+    active.push("🛡️ Immunity "+immunity[0].toFixed(1)+"s");
 
   if(speedBoost > 0)
-    powerText.push("⚡ Speed: " + speedBoost.toFixed(1) + "s");
+    active.push("⚡ Speed "+speedBoost.toFixed(1)+"s");
 
   if(invisibility > 0)
-    powerText.push("👻 Invisible: " + invisibility.toFixed(1) + "s");
+    active.push("👻 Invisible "+invisibility.toFixed(1)+"s");
 
   document.getElementById("powerInfo").textContent =
-    powerText.length ? powerText.join(" | ") : "No active power-ups";
+    active.length ? active.join(" | ") : "No active power-ups";
 }
 
 function update(dt) {
-  immunity = Math.max(0,immunity-dt/60);
+  for(let i=0;i<immunity.length;i++) {
+    immunity[i] = Math.max(0,immunity[i]-dt/60);
+  }
+
   speedBoost = Math.max(0,speedBoost-dt/60);
   invisibility = Math.max(0,invisibility-dt/60);
 
-  movePlayer(dt);
+  const all = getAllCharacters();
 
-  npcs.forEach((npc,i) => {
-    moveNPC(npc,i,dt);
+  all.forEach((character,id) => {
+    moveCharacter(character,id,dt);
   });
 
   updatePowerups(dt);
+
   checkTags();
 }
 
 function loop(now) {
-  if(!playing) return;
-
-  if(paused) {
-    draw();
-    return;
-  }
+  if(!playing || paused) return;
 
   const dt = Math.min((now-lastTime)/16.67,2);
   lastTime = now;
@@ -677,11 +706,15 @@ function pauseGame() {
   paused = !paused;
 
   if(paused) {
-    document.getElementById("message").textContent = "GAME PAUSED";
+    document.getElementById("message").textContent =
+      "⏸ GAME PAUSED";
+
     cancelAnimationFrame(animationID);
     draw();
   } else {
-    document.getElementById("message").textContent = "GAME RESUMED!";
+    document.getElementById("message").textContent =
+      "GAME RESUMED!";
+
     lastTime = performance.now();
     animationID = requestAnimationFrame(loop);
   }
@@ -689,13 +722,12 @@ function pauseGame() {
 
 function endGame() {
   playing = false;
-  gameOver = true;
 
   clearInterval(timerInterval);
   cancelAnimationFrame(animationID);
 
   document.getElementById("message").textContent =
-    "🏆 TIME UP! YOU GOT " + tags + " TAGS!";
+    "🏆 TIME UP! TOTAL TAGS: "+tags;
 
   draw();
 }
@@ -725,6 +757,5 @@ document.addEventListener("keyup",e => {
 
 drawArena();
 </script>
-
 </body>
 </html>
