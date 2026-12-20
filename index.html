@@ -91,12 +91,12 @@ canvas {
       <option value="insane">INSANE</option>
     </select>
 
-    <h3>NPC Count</h3>
+    <h3>Player Count</h3>
     <select id="npcCount">
-        <option value="10">10 NPCs</option>
-      <option value="15">15 NPCs</option>
-      <option value="20">20 NPCs</option>
-      <option value="25">25 NPCs</option>
+      <option value="10">10 Players</option>
+      <option value="15">15 Players</option>
+      <option value="20">20 Players</option>
+      <option value="25">25 Players</option>
     </select>
 
     <br>
@@ -107,8 +107,9 @@ canvas {
     <h3>Game Rules</h3>
     <p>WASD / Arrow Keys = Move</p>
     <p>SHIFT = Sprint</p>
-    <p>NPCs automatically spread out when crowded.</p>
+    <p>NPCs keep 120-pixel personal space when possible.</p>
     <p>2-second immunity for everyone after tagging.</p>
+    <p>Freeze Tag starts with 1 IT for every 5 players.</p>
     <p>Pac-Man wall wrapping in every direction.</p>
   </div>
 </div>
@@ -119,7 +120,7 @@ canvas {
     <span id="status">SAFE</span>
     <span id="score">Tags: 0</span>
     <span id="time">Time: 100</span>
-    <span id="alive">Alive: 16</span>
+    <span id="alive">Alive: 10</span>
   </div>
 
   <p id="message">Good luck!</p>
@@ -155,6 +156,7 @@ let obstacles = [];
 
 let mode = "classic";
 let it = 0;
+let freezeIts = [];
 let tags = 0;
 let time = 120;
 let hotTimer = 12;
@@ -291,7 +293,8 @@ function startGame() {
   difficulty=document.getElementById("difficulty").value;
   selectedMap=document.getElementById("mapChoice").value;
 
-  const count=Number(document.getElementById("npcCount").value);
+  const totalPlayers=Number(document.getElementById("npcCount").value);
+  const count=totalPlayers-1;
 
   clearInterval(timerInterval);
   cancelAnimationFrame(animationID);
@@ -308,13 +311,24 @@ function startGame() {
   npcs=[];
   for(let i=0;i<count;i++) npcs.push(createNPC(i));
 
-  immunity=new Array(count+1).fill(0);
+  immunity=new Array(totalPlayers).fill(0);
 
   npcs.forEach((npc,i)=>npc.team=i%2===0?1:0);
 
   createObstacles();
 
-  it=mode==="team"?-1:Math.floor(random(0,count+1));
+  it=mode==="team"?-1:Math.floor(random(0,totalPlayers));
+  freezeIts=[];
+
+  if(mode==="freeze") {
+    const numberOfIts=Math.max(1,Math.floor(totalPlayers/5));
+    const choices=[...Array(totalPlayers).keys()];
+    for(let i=0;i<numberOfIts;i++) {
+      const pick=Math.floor(Math.random()*choices.length);
+      freezeIts.push(choices.splice(pick,1)[0]);
+    }
+    it=freezeIts[0];
+  }
 
   tags=0;
   time=120;
@@ -327,12 +341,12 @@ function startGame() {
   powerSpawn=5;
 
   if(mode==="infection" || mode==="zombie") {
-    const first=Math.floor(random(0,count+1));
+    const first=Math.floor(random(0,totalPlayers));
     getCharacter(first).infected=true;
 
     if(mode==="zombie" && count>0) {
-      let second=Math.floor(random(0,count+1));
-      if(second===first) second=(second+1)%(count+1);
+      let second=Math.floor(random(0,totalPlayers));
+      if(second===first) second=(second+1)%totalPlayers;
       getCharacter(second).infected=true;
     }
   }
@@ -343,7 +357,9 @@ function startGame() {
 
   document.getElementById("modeLabel").textContent=modeNames[mode];
   document.getElementById("message").textContent=
-    "NPCs will automatically spread out when crowded!";
+    mode==="freeze"
+    ? freezeIts.length+" players are IT! Freeze everyone!"
+    : "NPCs will automatically spread out when crowded!";
 
   updateInfo();
 
@@ -377,7 +393,7 @@ function updateInfo() {
 
   if(mode==="team") status="🔵 Blue "+teamScores.blue+" | 🔴 Red "+teamScores.red;
   else if(mode==="infection" || mode==="zombie") status="🦠 Infected: "+infected;
-  else if(mode==="freeze") status="🧊 Frozen: "+frozen;
+  else if(mode==="freeze") status="🧊 Frozen: "+frozen+" | IT: "+freezeIts.length;
   else status="IT: "+getCharacter(it).name;
 
   document.getElementById("status").textContent=status;
@@ -421,8 +437,7 @@ function findNearestFrozen(id) {
   return nearest;
 }
 
-// NEW: NPC SEPARATION SYSTEM
-// Calculates a force pushing NPCs away from nearby characters.
+// NPC separation system
 function getSeparationForce(npc,id) {
   let forceX=0;
   let forceY=0;
@@ -439,11 +454,8 @@ function getSeparationForce(npc,id) {
     const d=distance(npc,other);
 
     if(d<PERSONAL_SPACE && d>0.01) {
-      // Shortest direction across wraparound edges.
       const direction=directionTo(other,npc);
-
       const length=Math.hypot(direction.x,direction.y)||1;
-
       const strength=(PERSONAL_SPACE-d)/PERSONAL_SPACE;
 
       forceX+=(direction.x/length)*strength;
@@ -453,8 +465,6 @@ function getSeparationForce(npc,id) {
     }
   }
 
-  // Also gently avoid crowding the player.
-  // This makes the CPU characters less likely to pile onto one spot.
   if(neighbors>0) {
     forceX*=SEPARATION_STRENGTH;
     forceY*=SEPARATION_STRENGTH;
@@ -496,7 +506,7 @@ function movePlayer(dt) {
   wrapPosition(player);
 }
 
-// CPU movement with separation added to chase and escape steering.
+// CPU movement with separation
 function moveNPC(npc,id,dt) {
   if(npc.eliminated || npc.frozen) return;
 
@@ -517,11 +527,11 @@ function moveNPC(npc,id,dt) {
   }
 
   if(mode==="freeze") {
-    if(id===it) target=findNearest(id,c=>!c.frozen);
+    if(freezeIts.includes(id)) target=findNearest(id,c=>!c.frozen);
     else {
       target=findNearestFrozen(id);
       if(!target) {
-        target=getCharacter(it);
+        target=getCharacter(freezeIts[0]);
         fleeing=true;
       }
     }
@@ -545,7 +555,6 @@ function moveNPC(npc,id,dt) {
     mode==="hot"
   )) speed*=1.15;
 
-  // Chase or flee steering.
   let moveX=0;
   let moveY=0;
 
@@ -558,7 +567,6 @@ function moveNPC(npc,id,dt) {
     moveY+=direction.y/d*sign;
   }
 
-  // Apply separation to keep NPCs from clustering.
   const separation=getSeparationForce(npc,id);
 
   moveX+=separation.x;
@@ -574,7 +582,6 @@ function moveNPC(npc,id,dt) {
   npc.vx+=moveX*speed*0.12*dt;
   npc.vy+=moveY*speed*0.12*dt;
 
-  // Small wandering makes NPCs look more natural.
   npc.think-=dt;
 
   if(npc.think<=0) {
@@ -650,15 +657,20 @@ function updateLastStanding() {
 }
 
 function updateFreeze() {
-  const target=findTouchingTarget(it);
+  for(const taggerID of freezeIts) {
+    const tagger=getCharacter(taggerID);
+    if(!tagger || tagger.frozen || tagger.eliminated) continue;
 
-  if(target!==-1) {
-    getCharacter(target).frozen=true;
-    protectBoth(it,target);
-    tags++;
+    const target=findTouchingTarget(taggerID,(c)=>!c.frozen);
 
-    document.getElementById("message").textContent=
-      "🧊 "+getCharacter(target).name+" IS FROZEN!";
+    if(target!==-1) {
+      getCharacter(target).frozen=true;
+      protectBoth(taggerID,target);
+      tags++;
+
+      document.getElementById("message").textContent=
+        "🧊 "+getCharacter(target).name+" IS FROZEN!";
+    }
   }
 
   const all=getAll();
@@ -671,7 +683,7 @@ function updateFreeze() {
     for(let j=0;j<all.length;j++) {
       const rescuer=all[j];
 
-      if(j===i || j===it || rescuer.eliminated || rescuer.frozen) continue;
+      if(j===i || freezeIts.includes(j) || rescuer.eliminated || rescuer.frozen) continue;
 
       if(distance(rescuer,victim)<29) {
         victim.frozen=false;
@@ -915,8 +927,10 @@ function drawOneCharacter(c,id,x,y) {
   ctx.fillStyle=color;
   ctx.fill();
 
-  ctx.strokeStyle=id===it&&mode!=="team"?"#ff3333":"#263445";
-  ctx.lineWidth=id===it&&mode!=="team"?4:2;
+  ctx.strokeStyle=
+    (mode==="freeze"?freezeIts.includes(id):id===it)&&mode!=="team"
+    ?"#ff3333":"#263445";
+  ctx.lineWidth=3;
   ctx.stroke();
 
   ctx.fillStyle="white";
@@ -924,6 +938,7 @@ function drawOneCharacter(c,id,x,y) {
   ctx.font="bold 11px Arial";
 
   if(c.frozen) ctx.fillText("FROZEN",x,y-28);
+  else if(mode==="freeze"&&freezeIts.includes(id)) ctx.fillText("IT!",x,y-28);
   else if(id===it&&mode!=="team") ctx.fillText("IT!",x,y-28);
   else if(c.infected) ctx.fillText("ZOMBIE",x,y-28);
   else ctx.fillText(c.name,x,y-25);
@@ -1006,7 +1021,6 @@ function update(dt) {
 
   movePlayer(dt);
 
-  // All NPCs now use separation AI.
   npcs.forEach((npc,i)=>moveNPC(npc,i+1,dt));
 
   updatePowerups(dt);
