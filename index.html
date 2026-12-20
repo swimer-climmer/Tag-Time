@@ -4,10 +4,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NPC TAG 4.1 - Ultimate Tag</title>
+<title>NPC TAG 4.2 - Crowd AI</title>
 <style>
 * { box-sizing: border-box; }
-
 body {
   margin: 0;
   background: #101827;
@@ -15,13 +14,7 @@ body {
   font-family: Arial, sans-serif;
   text-align: center;
 }
-
-h1 {
-  color: #48e6a2;
-  font-size: 38px;
-  text-shadow: 0 0 15px #48e6a2;
-}
-
+h1 { color: #48e6a2; font-size: 38px; text-shadow: 0 0 15px #48e6a2; }
 .panel {
   background: #1c2b40;
   border: 2px solid #48e6a2;
@@ -30,8 +23,7 @@ h1 {
   max-width: 520px;
   margin: 15px auto;
 }
-
-select, button {
+select,button {
   background: #48e6a2;
   color: #102033;
   border: none;
@@ -42,47 +34,31 @@ select, button {
   font-weight: bold;
   cursor: pointer;
 }
-
-button:hover {
-  background: #8affc7;
-}
-
-#gameArea { display: none; }
-
+button:hover { background: #8affc7; }
+#gameArea { display:none; }
 #info {
-  display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 12px;
-  font-weight: bold;
+  display:flex;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:16px;
+  padding:12px;
+  font-weight:bold;
 }
-
 canvas {
-  width: min(96vw,850px);
-  height: auto;
-  border: 5px solid #263d50;
-  border-radius: 12px;
-  touch-action: none;
+  width:min(96vw,850px);
+  height:auto;
+  border:5px solid #263d50;
+  border-radius:12px;
+  touch-action:none;
 }
-
-#message {
-  color: #ffdc65;
-  font-size: 18px;
-  min-height: 26px;
-}
-
-#powerInfo { color: #48e6a2; }
-
-#controls {
-  color: #bdcde0;
-  font-size: 14px;
-}
+#message { color:#ffdc65; font-size:18px; min-height:26px; }
+#powerInfo { color:#48e6a2; }
+#controls { color:#bdcde0; font-size:14px; }
 </style>
 </head>
 <body>
 
-<h1>🏃 NPC TAG 4.1</h1>
+<h1>🏃 NPC TAG 4.2</h1>
 
 <div id="menu">
   <div class="panel">
@@ -130,14 +106,13 @@ canvas {
     <h3>Game Rules</h3>
     <p>WASD / Arrow Keys = Move</p>
     <p>SHIFT = Sprint</p>
-    <p>🛡️ 2 seconds of no-tag protection after a tag.</p>
-    <p>NPCs get the exact same protection as you!</p>
-    <p>Walk into any wall to appear on the opposite side.</p>
+    <p>NPCs automatically spread out when crowded.</p>
+    <p>2-second immunity for everyone after tagging.</p>
+    <p>Pac-Man wall wrapping in every direction.</p>
   </div>
 </div>
 
 <div id="gameArea">
-
   <div id="info">
     <span id="modeLabel">CLASSIC TAG</span>
     <span id="status">SAFE</span>
@@ -151,14 +126,11 @@ canvas {
 
   <canvas id="game" width="850" height="500"></canvas>
 
-  <p id="controls">
-    WASD / ARROWS: MOVE | SHIFT: SPRINT
-  </p>
+  <p id="controls">WASD / ARROWS: MOVE | SHIFT: SPRINT</p>
 
   <button onclick="pauseGame()">⏸ PAUSE</button>
   <button onclick="startGame()">🔄 RESTART</button>
   <button onclick="returnMenu()">🏠 MAIN MENU</button>
-
 </div>
 
 <script>
@@ -167,12 +139,14 @@ const ctx = canvas.getContext("2d");
 
 const W = 850;
 const H = 500;
-
-// ALL CHARACTERS RECEIVE THE SAME PROTECTION.
 const NO_TAG_SECONDS = 2;
 
-let keys = {};
+// NPC CROWD SETTINGS
+const PERSONAL_SPACE = 48;
+const SEPARATION_STRENGTH = 1.9;
+const PLAYER_AVOIDANCE = 0.7;
 
+let keys = {};
 let player;
 let npcs = [];
 let powerups = [];
@@ -190,7 +164,6 @@ let playing = false;
 let paused = false;
 
 let immunity = [];
-
 let speedBoost = 0;
 let invisibility = 0;
 
@@ -203,52 +176,32 @@ let difficulty = "normal";
 let selectedMap = "grass";
 
 const colors = [
-  "#ff4545","#ffad32","#c77dff",
-  "#f5e642","#ff7bba","#ffffff",
-  "#20d9d0","#a6e35c","#ff795c",
-  "#9b8cff","#f48fb1","#e5c07b",
-  "#80cbc4","#dce775","#ff8a65",
-  "#90caf9","#ce93d8","#aed581",
-  "#ffcc80","#80deea","#ef9a9a",
-  "#b39ddb","#fff176","#81c784",
-  "#ffab91"
+"#ff4545","#ffad32","#c77dff",
+"#f5e642","#ff7bba","#ffffff",
+"#20d9d0","#a6e35c","#ff795c",
+"#9b8cff","#f48fb1","#e5c07b",
+"#80cbc4","#dce775","#ff8a65",
+"#90caf9","#ce93d8","#aed581",
+"#ffcc80","#80deea","#ef9a9a",
+"#b39ddb","#fff176","#81c784",
+"#ffab91"
 ];
 
 const maps = {
-  grass: {
-    background:"#65a65c",
-    obstacle:"#80532e",
-    top:"#3b773c",
-    line:"rgba(255,255,255,.13)"
-  },
-  desert: {
-    background:"#d8ad69",
-    obstacle:"#91613d",
-    top:"#bd884c",
-    line:"rgba(90,50,20,.15)"
-  },
-  snow: {
-    background:"#d5edfa",
-    obstacle:"#7896a8",
-    top:"#e8f6ff",
-    line:"rgba(40,80,120,.15)"
-  },
-  lava: {
-    background:"#49252a",
-    obstacle:"#29252a",
-    top:"#a63b20",
-    line:"rgba(255,120,50,.15)"
-  }
+grass:{background:"#65a65c",obstacle:"#80532e",top:"#3b773c",line:"rgba(255,255,255,.13)"},
+desert:{background:"#d8ad69",obstacle:"#91613d",top:"#bd884c",line:"rgba(90,50,20,.15)"},
+snow:{background:"#d5edfa",obstacle:"#7896a8",top:"#e8f6ff",line:"rgba(40,80,120,.15)"},
+lava:{background:"#49252a",obstacle:"#29252a",top:"#a63b20",line:"rgba(255,120,50,.15)"}
 };
 
 const modeNames = {
-  classic:"🏃 CLASSIC TAG",
-  freeze:"🧊 FREEZE TAG",
-  infection:"🦠 INFECTION TAG",
-  team:"🔵 TEAM TAG",
-  hot:"🥔 HOT POTATO",
-  zombie:"🧟 ZOMBIE TAG",
-  last:"👑 LAST PLAYER STANDING"
+classic:"🏃 CLASSIC TAG",
+freeze:"🧊 FREEZE TAG",
+infection:"🦠 INFECTION TAG",
+team:"🔵 TEAM TAG",
+hot:"🥔 HOT POTATO",
+zombie:"🧟 ZOMBIE TAG",
+last:"👑 LAST PLAYER STANDING"
 };
 
 function random(min,max) {
@@ -258,23 +211,18 @@ function random(min,max) {
 function distance(a,b) {
   let dx=Math.abs(a.x-b.x);
   let dy=Math.abs(a.y-b.y);
-
   dx=Math.min(dx,W-dx);
   dy=Math.min(dy,H-dy);
-
   return Math.hypot(dx,dy);
 }
 
 function directionTo(a,b) {
   let dx=b.x-a.x;
   let dy=b.y-a.y;
-
   if(dx>W/2) dx-=W;
   if(dx<-W/2) dx+=W;
-
   if(dy>H/2) dy-=H;
   if(dy<-H/2) dy+=H;
-
   return {x:dx,y:dy};
 }
 
@@ -283,31 +231,23 @@ function getAll() {
 }
 
 function getCharacter(id) {
-  return id===0 ? player : npcs[id-1];
+  return id===0?player:npcs[id-1];
 }
 
-// UNIVERSAL TWO-SECOND NO-TAG PROTECTION
 function giveNoTag(id) {
-  if(id>=0 && id<immunity.length) {
-    immunity[id]=NO_TAG_SECONDS;
-  }
+  if(id>=0 && id<immunity.length) immunity[id]=NO_TAG_SECONDS;
 }
 
-// Both people involved in a tag get protection.
-// Works the same whether either character is human or CPU.
-function protectBoth(id1,id2) {
-  giveNoTag(id1);
-  giveNoTag(id2);
+function protectBoth(a,b) {
+  giveNoTag(a);
+  giveNoTag(b);
 }
 
 function canBeTagged(id) {
   const c=getCharacter(id);
-
   if(!c || c.eliminated || c.frozen) return false;
   if(immunity[id]>0) return false;
-
   if(id===0 && invisibility>0) return false;
-
   return true;
 }
 
@@ -359,31 +299,17 @@ function startGame() {
   document.getElementById("gameArea").style.display="block";
 
   player={
-    id:0,
-    x:420,
-    y:250,
-    vx:0,
-    vy:0,
-    speed:3.8,
-    color:"#2695ff",
-    name:"YOU",
-    team:0,
-    infected:false,
-    frozen:false,
-    eliminated:false
+    id:0,x:420,y:250,vx:0,vy:0,
+    speed:3.8,color:"#2695ff",name:"YOU",
+    team:0,infected:false,frozen:false,eliminated:false
   };
 
   npcs=[];
-
-  for(let i=0;i<count;i++) {
-    npcs.push(createNPC(i));
-  }
+  for(let i=0;i<count;i++) npcs.push(createNPC(i));
 
   immunity=new Array(count+1).fill(0);
 
-  npcs.forEach((npc,i)=>{
-    npc.team=i%2===0?1:0;
-  });
+  npcs.forEach((npc,i)=>npc.team=i%2===0?1:0);
 
   createObstacles();
 
@@ -415,32 +341,25 @@ function startGame() {
   keys={};
 
   document.getElementById("modeLabel").textContent=modeNames[mode];
-
   document.getElementById("message").textContent=
-    "🛡️ Both tagger and target get 2 seconds of protection!";
+    "NPCs will automatically spread out when crowded!";
 
   updateInfo();
 
   timerInterval=setInterval(()=>{
     if(!playing || paused) return;
-
     time--;
 
     if(mode==="hot") {
       hotTimer--;
-
-      if(hotTimer<=0) {
-        explodeHotPotato();
-      }
+      if(hotTimer<=0) explodeHotPotato();
     }
 
     if(time<=0 && playing) {
       time=0;
       finishByTime();
     }
-
     updateInfo();
-
   },1000);
 
   lastTime=performance.now();
@@ -449,22 +368,16 @@ function startGame() {
 
 function updateInfo() {
   const all=getAll();
-
   const alive=all.filter(c=>!c.eliminated).length;
-  const infected=all.filter(c=>c.infected && !c.eliminated).length;
-  const frozen=all.filter(c=>c.frozen && !c.eliminated).length;
+  const infected=all.filter(c=>c.infected&&!c.eliminated).length;
+  const frozen=all.filter(c=>c.frozen&&!c.eliminated).length;
 
   let status="";
 
-  if(mode==="team") {
-    status="🔵 Blue "+teamScores.blue+" | 🔴 Red "+teamScores.red;
-  } else if(mode==="infection" || mode==="zombie") {
-    status="🦠 Infected: "+infected;
-  } else if(mode==="freeze") {
-    status="🧊 Frozen: "+frozen;
-  } else if(mode==="classic" || mode==="last" || mode==="hot") {
-    status="IT: "+getCharacter(it).name;
-  }
+  if(mode==="team") status="🔵 Blue "+teamScores.blue+" | 🔴 Red "+teamScores.red;
+  else if(mode==="infection" || mode==="zombie") status="🦠 Infected: "+infected;
+  else if(mode==="freeze") status="🧊 Frozen: "+frozen;
+  else status="IT: "+getCharacter(it).name;
 
   document.getElementById("status").textContent=status;
   document.getElementById("score").textContent="Tags: "+tags;
@@ -480,9 +393,7 @@ function findNearest(id,predicate) {
   getAll().forEach((target,i)=>{
     if(i===id || !canBeTagged(i)) return;
     if(predicate && !predicate(target,i)) return;
-
     const d=distance(chaser,target);
-
     if(d<best) {
       best=d;
       nearest=target;
@@ -499,9 +410,7 @@ function findNearestFrozen(id) {
 
   getAll().forEach((target,i)=>{
     if(i===id || !target.frozen || target.eliminated) return;
-
     const d=distance(chaser,target);
-
     if(d<best) {
       best=d;
       nearest=target;
@@ -511,12 +420,59 @@ function findNearestFrozen(id) {
   return nearest;
 }
 
-// PLAYER ALWAYS USES KEYBOARD CONTROLS.
+// NEW: NPC SEPARATION SYSTEM
+// Calculates a force pushing NPCs away from nearby characters.
+function getSeparationForce(npc,id) {
+  let forceX=0;
+  let forceY=0;
+  let neighbors=0;
+
+  const all=getAll();
+
+  for(let i=0;i<all.length;i++) {
+    if(i===id) continue;
+
+    const other=all[i];
+    if(other.eliminated || other.frozen) continue;
+
+    const d=distance(npc,other);
+
+    if(d<PERSONAL_SPACE && d>0.01) {
+      // Shortest direction across wraparound edges.
+      const direction=directionTo(other,npc);
+
+      const length=Math.hypot(direction.x,direction.y)||1;
+
+      const strength=(PERSONAL_SPACE-d)/PERSONAL_SPACE;
+
+      forceX+=(direction.x/length)*strength;
+      forceY+=(direction.y/length)*strength;
+
+      neighbors++;
+    }
+  }
+
+  // Also gently avoid crowding the player.
+  // This makes the CPU characters less likely to pile onto one spot.
+  if(neighbors>0) {
+    forceX*=SEPARATION_STRENGTH;
+    forceY*=SEPARATION_STRENGTH;
+  }
+
+  const magnitude=Math.hypot(forceX,forceY);
+
+  if(magnitude>1) {
+    forceX/=magnitude;
+    forceY/=magnitude;
+  }
+
+  return {x:forceX,y:forceY,neighbors};
+}
+
 function movePlayer(dt) {
   if(player.eliminated || player.frozen) return;
 
-  let dx=0;
-  let dy=0;
+  let dx=0,dy=0;
 
   if(keys["w"] || keys["arrowup"]) dy--;
   if(keys["s"] || keys["arrowdown"]) dy++;
@@ -531,7 +487,6 @@ function movePlayer(dt) {
   }
 
   let speed=keys["shift"]?6.3:3.8;
-
   if(speedBoost>0) speed*=1.55;
 
   player.x+=dx*speed*dt;
@@ -540,13 +495,12 @@ function movePlayer(dt) {
   wrapPosition(player);
 }
 
-// CPU-ONLY MOVEMENT.
+// CPU movement with separation added to chase and escape steering.
 function moveNPC(npc,id,dt) {
   if(npc.eliminated || npc.frozen) return;
 
   let target=null;
   let fleeing=false;
-
   let speed=npc.speed;
 
   if(difficulty==="easy") speed*=0.75;
@@ -554,20 +508,17 @@ function moveNPC(npc,id,dt) {
   if(difficulty==="insane") speed*=1.65;
 
   if(mode==="classic" || mode==="last" || mode==="hot") {
-    if(id===it) {
-      target=findNearest(id);
-    } else {
+    if(id===it) target=findNearest(id);
+    else {
       target=getCharacter(it);
       fleeing=true;
     }
   }
 
   if(mode==="freeze") {
-    if(id===it) {
-      target=findNearest(id,c=>!c.frozen);
-    } else {
+    if(id===it) target=findNearest(id,c=>!c.frozen);
+    else {
       target=findNearestFrozen(id);
-
       if(!target) {
         target=getCharacter(it);
         fleeing=true;
@@ -576,9 +527,8 @@ function moveNPC(npc,id,dt) {
   }
 
   if(mode==="infection" || mode==="zombie") {
-    if(npc.infected) {
-      target=findNearest(id,c=>!c.infected);
-    } else {
+    if(npc.infected) target=findNearest(id,c=>!c.infected);
+    else {
       target=findNearest(id,c=>c.infected);
       fleeing=true;
     }
@@ -592,25 +542,44 @@ function moveNPC(npc,id,dt) {
     mode==="classic" ||
     mode==="last" ||
     mode==="hot"
-  )) {
-    speed*=1.15;
-  }
+  )) speed*=1.15;
+
+  // Chase or flee steering.
+  let moveX=0;
+  let moveY=0;
 
   if(target) {
     const direction=directionTo(npc,target);
     const d=Math.hypot(direction.x,direction.y)||1;
     const sign=fleeing?-1:1;
 
-    npc.vx+=direction.x/d*speed*0.12*sign*dt;
-    npc.vy+=direction.y/d*speed*0.12*sign*dt;
+    moveX+=direction.x/d*sign;
+    moveY+=direction.y/d*sign;
   }
 
+  // Apply separation to keep NPCs from clustering.
+  const separation=getSeparationForce(npc,id);
+
+  moveX+=separation.x;
+  moveY+=separation.y;
+
+  const moveLength=Math.hypot(moveX,moveY);
+
+  if(moveLength>0) {
+    moveX/=moveLength;
+    moveY/=moveLength;
+  }
+
+  npc.vx+=moveX*speed*0.12*dt;
+  npc.vy+=moveY*speed*0.12*dt;
+
+  // Small wandering makes NPCs look more natural.
   npc.think-=dt;
 
   if(npc.think<=0) {
     npc.think=random(20,60);
-    npc.vx+=random(-0.4,0.4);
-    npc.vy+=random(-0.4,0.4);
+    npc.vx+=random(-0.25,0.25);
+    npc.vy+=random(-0.25,0.25);
   }
 
   const velocity=Math.hypot(npc.vx,npc.vy);
@@ -628,7 +597,6 @@ function moveNPC(npc,id,dt) {
 
 function findTouchingTarget(taggerID,filter) {
   const tagger=getCharacter(taggerID);
-
   let chosen=-1;
   let best=Infinity;
 
@@ -647,57 +615,44 @@ function findTouchingTarget(taggerID,filter) {
   return chosen;
 }
 
-// CLASSIC TAG
 function updateClassic() {
   const target=findTouchingTarget(it);
-
   if(target===-1) return;
 
   const old=it;
-
   it=target;
 
-  // Both the NPC and human follow this same rule.
   protectBoth(old,target);
-
   tags++;
 
   document.getElementById("message").textContent=
-    getCharacter(old).name+" tagged "+
-    getCharacter(target).name+"! 🛡️ 2 SECONDS SAFE!";
+    getCharacter(old).name+" tagged "+getCharacter(target).name+
+    "! 🛡️ Both protected for 2 seconds!";
 
   updateInfo();
 }
 
-// LAST PLAYER STANDING
 function updateLastStanding() {
   const target=findTouchingTarget(it);
-
   if(target===-1) return;
 
   const old=it;
   getCharacter(target).eliminated=true;
-
-  // The tagger is protected for two seconds.
   giveNoTag(old);
-
   tags++;
 
   document.getElementById("message").textContent=
-    getCharacter(old).name+" eliminated "+
-    getCharacter(target).name+"!";
+    getCharacter(old).name+" eliminated "+getCharacter(target).name+"!";
 
   updateInfo();
   checkWinners();
 }
 
-// FREEZE TAG
 function updateFreeze() {
   const target=findTouchingTarget(it);
 
   if(target!==-1) {
     getCharacter(target).frozen=true;
-
     protectBoth(it,target);
     tags++;
 
@@ -707,7 +662,6 @@ function updateFreeze() {
 
   const all=getAll();
 
-  // Any non-IT player can rescue a frozen teammate.
   for(let i=0;i<all.length;i++) {
     const victim=all[i];
 
@@ -720,13 +674,10 @@ function updateFreeze() {
 
       if(distance(rescuer,victim)<29) {
         victim.frozen=false;
-
-        // CPU rescuers get the same protection as humans.
         protectBoth(i,j);
 
         document.getElementById("message").textContent=
-          "💚 "+rescuer.name+" rescued "+victim.name+"!";
-
+          rescuer.name+" rescued "+victim.name+"!";
         break;
       }
     }
@@ -735,26 +686,26 @@ function updateFreeze() {
   updateInfo();
 }
 
-// INFECTION AND ZOMBIE TAG
 function updateInfection() {
   const all=getAll();
 
-  const infectedIDs=all
-    .map((c,i)=>c.infected && !c.eliminated ? i:-1)
-    .filter(i=>i!==-1);
+  for(let i=0;i<all.length;i++) {
+    const chaser=all[i];
 
-  for(const i of infectedIDs) {
+    if(!chaser.infected || chaser.eliminated) continue;
+
     for(let j=0;j<all.length;j++) {
-      if(all[j].infected || !canBeTagged(j)) continue;
+      const victim=all[j];
 
-      if(distance(all[i],all[j])<29) {
-        all[j].infected=true;
+      if(victim.infected || !canBeTagged(j)) continue;
 
+      if(distance(chaser,victim)<29) {
+        victim.infected=true;
         protectBoth(i,j);
         tags++;
 
         document.getElementById("message").textContent=
-          "🦠 "+all[j].name+" JOINED THE INFECTED!";
+          victim.name+" JOINED THE INFECTED!";
       }
     }
   }
@@ -763,37 +714,28 @@ function updateInfection() {
   checkWinners();
 }
 
-// TEAM TAG
 function updateTeam() {
   const all=getAll();
 
   for(let i=0;i<all.length;i++) {
     for(let j=i+1;j<all.length;j++) {
-      const a=all[i];
-      const b=all[j];
+      const a=all[i],b=all[j];
 
       if(a.eliminated || b.eliminated) continue;
       if(a.team===b.team) continue;
       if(immunity[i]>0 || immunity[j]>0) continue;
 
       if(distance(a,b)<29) {
-        const scoringTeam=a.team===0?"blue":"red";
-
-        teamScores[scoringTeam]++;
+        teamScores[a.team===0?"blue":"red"]++;
 
         protectBoth(i,j);
         tags++;
 
         document.getElementById("message").textContent=
-          "💥 "+a.name+" tagged "+b.name+
-          "! Both get 2 seconds of protection!";
+          a.name+" tagged "+b.name+"! Both safe for 2 seconds!";
 
         if(teamScores.blue>=10 || teamScores.red>=10) {
-          finishGame(
-            teamScores.blue>=10?
-            "🏆 BLUE TEAM WINS!":
-            "🏆 RED TEAM WINS!"
-          );
+          finishGame(teamScores.blue>=10?"BLUE TEAM WINS!":"RED TEAM WINS!");
           return;
         }
       }
@@ -803,16 +745,13 @@ function updateTeam() {
   updateInfo();
 }
 
-// HOT POTATO
 function updateHotPotato() {
   const target=findTouchingTarget(it);
-
   if(target===-1) return;
 
   const old=it;
   it=target;
 
-  // Both holder and person tagged get protection.
   protectBoth(old,target);
 
   hotTimer=12;
@@ -820,17 +759,12 @@ function updateHotPotato() {
 
   document.getElementById("message").textContent=
     "🥔 POTATO PASSED TO "+getCharacter(target).name+"!";
-  
+
   updateInfo();
 }
 
 function explodeHotPotato() {
-  const holder=getCharacter(it);
-
-  holder.eliminated=true;
-
-  document.getElementById("message").textContent=
-    "💥 "+holder.name+" GOT CAUGHT WITH THE POTATO!";
+  getCharacter(it).eliminated=true;
 
   const survivors=getAll().filter(c=>!c.eliminated);
 
@@ -839,15 +773,14 @@ function explodeHotPotato() {
     return;
   }
 
-  const next=survivors[
-    Math.floor(Math.random()*survivors.length)
-  ];
+  const next=survivors[Math.floor(Math.random()*survivors.length)];
 
   it=next.id;
-
   giveNoTag(it);
-
   hotTimer=12;
+
+  document.getElementById("message").textContent=
+    "💥 "+next.name+" GOT THE POTATO!";
   updateInfo();
 }
 
@@ -857,66 +790,49 @@ function checkWinners() {
 
   if(mode==="last" || mode==="hot") {
     if(survivors.length<=1) {
-      finishGame(
-        survivors.length?
-        "🏆 WINNER: "+survivors[0].name+"!":
-        "NOBODY SURVIVED!"
-      );
+      finishGame(survivors.length?"WINNER: "+survivors[0].name:"Nobody survived!");
     }
   }
 
   if(mode==="team") {
-    const blue=all.filter(c=>c.team===0 && !c.eliminated);
-    const red=all.filter(c=>c.team===1 && !c.eliminated);
+    const blue=all.filter(c=>c.team===0&&!c.eliminated);
+    const red=all.filter(c=>c.team===1&&!c.eliminated);
 
-    if(blue.length===0) finishGame("🏆 RED TEAM WINS!");
-    if(red.length===0) finishGame("🏆 BLUE TEAM WINS!");
+    if(blue.length===0) finishGame("RED TEAM WINS!");
+    if(red.length===0) finishGame("BLUE TEAM WINS!");
   }
 
   if(mode==="infection" || mode==="zombie") {
     const healthy=survivors.filter(c=>!c.infected);
-
-    if(healthy.length===0) {
-      finishGame("🧟 EVERYONE IS INFECTED!");
-    }
+    if(healthy.length===0) finishGame("EVERYONE IS INFECTED!");
   }
 }
 
 function finishByTime() {
   if(mode==="team") {
     finishGame(
-      teamScores.blue>teamScores.red?
-      "🏆 BLUE TEAM WINS!":
-      teamScores.red>teamScores.blue?
-      "🏆 RED TEAM WINS!":
-      "🤝 THE TEAMS TIED!"
+      teamScores.blue>teamScores.red?"BLUE TEAM WINS!":
+      teamScores.red>teamScores.blue?"RED TEAM WINS!":"TEAMS TIED!"
     );
   } else if(mode==="infection" || mode==="zombie") {
-    const infected=getAll().filter(c=>c.infected && !c.eliminated).length;
-    const healthy=getAll().filter(c=>!c.infected && !c.eliminated).length;
+    const infected=getAll().filter(c=>c.infected&&!c.eliminated).length;
+    const healthy=getAll().filter(c=>!c.infected&&!c.eliminated).length;
 
-    finishGame(
-      infected>=healthy?
-      "🦠 INFECTED WIN!":
-      "🏆 SURVIVORS WIN!"
-    );
+    finishGame(infected>=healthy?"INFECTED WIN!":"SURVIVORS WIN!");
   } else {
-    finishGame("⏰ TIME UP! TOTAL TAGS: "+tags);
+    finishGame("TIME UP! TOTAL TAGS: "+tags);
   }
 }
 
 function finishGame(message) {
   playing=false;
-
   clearInterval(timerInterval);
   cancelAnimationFrame(animationID);
 
   document.getElementById("message").textContent=message;
-
   draw();
 }
 
-// POWER-UPS
 function spawnPowerup() {
   if(powerups.length>=3) return;
 
@@ -942,17 +858,13 @@ function updatePowerups(dt) {
   for(let i=powerups.length-1;i>=0;i--) {
     const p=powerups[i];
 
-    if(distance(player,p)<25 && !player.eliminated) {
+    if(distance(player,p)<25&&!player.eliminated) {
       if(p.type==="speed") {
         speedBoost=6;
-
-        document.getElementById("message").textContent=
-          "⚡ SPEED BOOST!";
+        document.getElementById("message").textContent="⚡ SPEED BOOST!";
       } else {
         invisibility=6;
-
-        document.getElementById("message").textContent=
-          "👻 INVISIBILITY!";
+        document.getElementById("message").textContent="👻 INVISIBILITY!";
       }
 
       powerups.splice(i,1);
@@ -960,7 +872,6 @@ function updatePowerups(dt) {
   }
 }
 
-// DRAW MAP
 function drawArena() {
   const map=maps[selectedMap];
 
@@ -970,15 +881,12 @@ function drawArena() {
   ctx.strokeStyle=map.line;
 
   for(let x=0;x<W;x+=40) {
-    for(let y=0;y<H;y+=40) {
-      ctx.strokeRect(x,y,40,40);
-    }
+    for(let y=0;y<H;y+=40) ctx.strokeRect(x,y,40,40);
   }
 
   obstacles.forEach(o=>{
     ctx.fillStyle=map.obstacle;
     ctx.fillRect(o.x,o.y,o.w,o.h);
-
     ctx.fillStyle=map.top;
     ctx.fillRect(o.x,o.y,o.w,o.h/2);
   });
@@ -989,60 +897,46 @@ function drawArena() {
   ctx.fillText("PAC-MAN WALL WRAP ↔",W/2,15);
 }
 
-// DRAW CHARACTERS AND PROTECTION
 function drawOneCharacter(c,id,x,y) {
   if(c.eliminated) return;
 
   ctx.save();
 
-  if(id===0 && invisibility>0) ctx.globalAlpha=0.3;
+  if(id===0&&invisibility>0) ctx.globalAlpha=0.3;
   if(c.frozen) ctx.globalAlpha=0.55;
 
   let color=c.infected?"#55d44a":c.color;
 
-  if(mode==="team") {
-    color=c.team===0?"#2695ff":"#ff4545";
-  }
+  if(mode==="team") color=c.team===0?"#2695ff":"#ff4545";
 
   ctx.beginPath();
   ctx.arc(x,y,15,0,Math.PI*2);
-
   ctx.fillStyle=color;
   ctx.fill();
 
-  ctx.strokeStyle=id===it && mode!=="team"?"#ff3333":"#263445";
-  ctx.lineWidth=id===it && mode!=="team"?4:2;
+  ctx.strokeStyle=id===it&&mode!=="team"?"#ff3333":"#263445";
+  ctx.lineWidth=id===it&&mode!=="team"?4:2;
   ctx.stroke();
 
   ctx.fillStyle="white";
   ctx.textAlign="center";
   ctx.font="bold 11px Arial";
 
-  if(c.frozen) {
-    ctx.fillText("FROZEN",x,y-28);
-  } else if(id===it && mode!=="team") {
-    ctx.fillText("IT!",x,y-28);
-  } else if(c.infected) {
-    ctx.fillText("ZOMBIE",x,y-28);
-  } else {
-    ctx.fillText(c.name,x,y-25);
-  }
+  if(c.frozen) ctx.fillText("FROZEN",x,y-28);
+  else if(id===it&&mode!=="team") ctx.fillText("IT!",x,y-28);
+  else if(c.infected) ctx.fillText("ZOMBIE",x,y-28);
+  else ctx.fillText(c.name,x,y-25);
 
-  // EVERY CHARACTER SHOWS THEIR OWN NO-TAG TIMER.
   if(immunity[id]>0) {
     ctx.beginPath();
     ctx.arc(x,y,23,0,Math.PI*2);
-
     ctx.strokeStyle="#ffffff";
     ctx.lineWidth=3;
     ctx.stroke();
 
     ctx.fillStyle="#ffffff";
     ctx.font="bold 10px Arial";
-    ctx.fillText(
-      "🛡️ "+immunity[id].toFixed(1)+"s",
-      x,y+37
-    );
+    ctx.fillText("SAFE "+immunity[id].toFixed(1)+"s",x,y+37);
   }
 
   ctx.restore();
@@ -1053,20 +947,16 @@ function drawCharacter(c,id) {
 
   drawOneCharacter(c,id,c.x,c.y);
 
-  // Draw copies on the opposite side near edges.
-  const xs=[0];
-  const ys=[0];
+  const xs=[0],ys=[0];
 
   if(c.x<25) xs.push(W);
   if(c.x>W-25) xs.push(-W);
-
   if(c.y<25) ys.push(H);
   if(c.y>H-25) ys.push(-H);
 
   for(const ox of xs) {
     for(const oy of ys) {
-      if(ox===0 && oy===0) continue;
-
+      if(ox===0&&oy===0) continue;
       drawOneCharacter(c,id,c.x+ox,c.y+oy);
     }
   }
@@ -1076,7 +966,6 @@ function drawPowerups() {
   powerups.forEach(p=>{
     ctx.beginPath();
     ctx.arc(p.x,p.y,13,0,Math.PI*2);
-
     ctx.fillStyle=p.type==="speed"?"#ffdb35":"#b879ff";
     ctx.fill();
 
@@ -1084,9 +973,7 @@ function drawPowerups() {
     ctx.font="bold 15px Arial";
     ctx.textAlign="center";
     ctx.textBaseline="middle";
-
     ctx.fillText(p.type==="speed"?"S":"I",p.x,p.y);
-
     ctx.textBaseline="alphabetic";
   });
 }
@@ -1095,34 +982,20 @@ function draw() {
   drawArena();
   drawPowerups();
 
-  getAll().forEach((c,i)=>{
-    drawCharacter(c,i);
-  });
+  getAll().forEach((c,i)=>drawCharacter(c,i));
 
   let active=[];
 
-  if(immunity[0]>0) {
-    active.push("🛡️ Safe: "+immunity[0].toFixed(1)+"s");
-  }
-
-  if(speedBoost>0) {
-    active.push("⚡ Speed: "+speedBoost.toFixed(1)+"s");
-  }
-
-  if(invisibility>0) {
-    active.push("👻 Invisible: "+invisibility.toFixed(1)+"s");
-  }
-
-  if(mode==="hot") {
-    active.push("🥔 "+hotTimer+"s");
-  }
+  if(immunity[0]>0) active.push("🛡️ Safe: "+immunity[0].toFixed(1)+"s");
+  if(speedBoost>0) active.push("⚡ Speed: "+speedBoost.toFixed(1)+"s");
+  if(invisibility>0) active.push("👻 Invisible: "+invisibility.toFixed(1)+"s");
+  if(mode==="hot") active.push("🥔 "+hotTimer+"s");
 
   document.getElementById("powerInfo").textContent=
     active.length?active.join(" | "):"No active power-ups";
 }
 
 function update(dt) {
-  // COUNT DOWN EVERY CHARACTER'S PROTECTION.
   for(let i=0;i<immunity.length;i++) {
     immunity[i]=Math.max(0,immunity[i]-dt/60);
   }
@@ -1130,26 +1003,23 @@ function update(dt) {
   speedBoost=Math.max(0,speedBoost-dt/60);
   invisibility=Math.max(0,invisibility-dt/60);
 
-  // Human keyboard movement remains separate from NPC AI.
   movePlayer(dt);
 
-  // All NPCs use computer movement.
-  npcs.forEach((npc,i)=>{
-    moveNPC(npc,i+1,dt);
-  });
+  // All NPCs now use separation AI.
+  npcs.forEach((npc,i)=>moveNPC(npc,i+1,dt));
 
   updatePowerups(dt);
 
   if(mode==="classic") updateClassic();
   if(mode==="freeze") updateFreeze();
-  if(mode==="infection" || mode==="zombie") updateInfection();
+  if(mode==="infection"||mode==="zombie") updateInfection();
   if(mode==="team") updateTeam();
   if(mode==="hot") updateHotPotato();
   if(mode==="last") updateLastStanding();
 }
 
 function loop(now) {
-  if(!playing || paused) return;
+  if(!playing||paused) return;
 
   const dt=Math.min((now-lastTime)/16.67,2);
   lastTime=now;
@@ -1157,9 +1027,7 @@ function loop(now) {
   update(dt);
   draw();
 
-  if(playing) {
-    animationID=requestAnimationFrame(loop);
-  }
+  if(playing) animationID=requestAnimationFrame(loop);
 }
 
 function pauseGame() {
@@ -1169,12 +1037,10 @@ function pauseGame() {
 
   if(paused) {
     document.getElementById("message").textContent="⏸ GAME PAUSED";
-
     cancelAnimationFrame(animationID);
     draw();
   } else {
     document.getElementById("message").textContent="GAME RESUMED!";
-
     lastTime=performance.now();
     animationID=requestAnimationFrame(loop);
   }
@@ -1183,7 +1049,6 @@ function pauseGame() {
 function returnMenu() {
   playing=false;
   paused=false;
-
   clearInterval(timerInterval);
   cancelAnimationFrame(animationID);
 
@@ -1191,10 +1056,8 @@ function returnMenu() {
   document.getElementById("menu").style.display="block";
 }
 
-// KEYBOARD CONTROLS
 document.addEventListener("keydown",e=>{
   const key=e.key.toLowerCase();
-
   keys[key]=true;
 
   if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(key)) {
